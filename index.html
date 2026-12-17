@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planilla de datos del empleado · Diciembre 2026</title>
+<meta name="claude:search" content="Formulario móvil para que cada empleado complete sus datos personales, trabajos anteriores y familia a cargo, y descargue su planilla en Excel o PDF. Se completa en el navegador del celular, con botones grandes y campos guiados.">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f3f5f9;color:#1d1d1f;font-size:17px;line-height:1.35}
+  header{background:#1F4E78;color:#fff;padding:20px 18px 18px}
+  header h1{font-size:20px;margin:0 0 4px}
+  header p{margin:0;font-size:14px;opacity:.9}
+  main{max-width:640px;margin:0 auto;padding:14px 14px 40px}
+  .intro{background:#e8f0fa;border-radius:12px;padding:12px 14px;font-size:15px;color:#24405f;margin-bottom:14px}
+  .card{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  .card h2{font-size:18px;color:#1F4E78;margin:0 0 6px}
+  .card .hint{font-size:14px;color:#666;margin:0 0 6px}
+  .item{border:1px solid #dfe5ee;border-radius:12px;padding:12px;margin-top:12px;background:#fafbfd}
+  .item-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:2px}
+  .item-head b{color:#1F4E78}
+  label{display:block;font-weight:600;font-size:15px;margin:12px 0 6px}
+  input,textarea{width:100%;font-size:17px;padding:12px;border:1.5px solid #b9c6d8;border-radius:10px;background:#fff;font-family:inherit;color:inherit}
+  textarea{min-height:76px;resize:vertical}
+  input:focus,textarea:focus{outline:none;border-color:#1F4E78;box-shadow:0 0 0 3px rgba(31,78,120,.15)}
+  .btn{display:block;width:100%;font-size:17px;padding:14px 16px;border-radius:12px;border:none;background:#1F4E78;color:#fff;font-weight:700;cursor:pointer;font-family:inherit}
+  .btn:active{transform:scale(.99)}
+  .btn.sec{background:#e8eef6;color:#1F4E78}
+  .btn.ghost{background:transparent;color:#a11;font-weight:600;padding:8px 10px;width:auto;font-size:14px}
+  .btn.add{padding:12px;font-size:16px}
+  .btn[disabled]{opacity:.5}
+  .actions{display:grid;gap:10px;margin-top:6px}
+  .msg{font-size:15px;min-height:22px;margin-top:10px;text-align:left}
+  .ok{color:#2e7d32}
+  .bad{color:#b00020}
+  .empty{font-size:15px;color:#777;margin:10px 0 0}
+  .footer{font-size:13px;color:#777;text-align:center;margin-top:18px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Planilla de datos del empleado</h1>
+  <p>Diciembre 2026 · Completá, descargá y enviála</p>
+</header>
+
+<main>
+  <div class="intro">
+    Completá los datos en orden. Lo que escribas queda guardado en este mismo navegador, así que podés salir y volver después.
+    Al final tocá <b>Descargar Excel</b> o <b>Descargar PDF</b> y enviá el archivo a Administración.
+  </div>
+
+  <div class="card">
+    <h2>1. Datos personales</h2>
+    <label for="nombre">Apellido y nombre *</label>
+    <input id="nombre" data-k="nombre" autocomplete="off" placeholder="Ej: Pérez, Juan">
+    <label for="direccion">Dirección actualizada</label>
+    <input id="direccion" data-k="direccion" autocomplete="street-address" placeholder="Calle, número, barrio">
+    <label for="estudios">Estudios cursados</label>
+    <textarea id="estudios" data-k="estudios" placeholder="Ej: Secundario completo, Tecnicatura en..."></textarea>
+  </div>
+
+  <div class="card">
+    <h2>2. Trabajos anteriores</h2>
+    <p class="hint">Agregá cada trabajo que hayas tenido. Si no tenés ninguno, dejalo vacío.</p>
+    <div id="trabajos"></div>
+    <button class="btn sec add" id="addTrab" type="button" style="margin-top:12px">+ Agregar trabajo</button>
+  </div>
+
+  <div class="card">
+    <h2>3. Familia a cargo y cónyuge</h2>
+    <p class="hint">Agregá cada persona a tu cargo o tu cónyuge. Si no tenés, dejalo vacío.</p>
+    <div id="familia"></div>
+    <button class="btn sec add" id="addFam" type="button" style="margin-top:12px">+ Agregar familiar</button>
+  </div>
+
+  <div class="card">
+    <div class="actions">
+      <button class="btn" id="btnXlsx" type="button">Descargar Excel</button>
+      <button class="btn" id="btnPdf" type="button">Descargar PDF</button>
+      <button class="btn sec" id="btnClear" type="button">Borrar todo y empezar de nuevo</button>
+    </div>
+    <div class="msg" id="msg" role="status"></div>
+  </div>
+
+  <div class="footer">Los campos marcados con * son obligatorios.</div>
+</main>
+
+<script src="vendor/xlsx.full.min.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script>
+(function () {
+  var KEY = "planilla_empleado_dic2026";
+  var S = { nombre: "", direccion: "", estudios: "", trabajos: [], familia: [] };
+  var downloads = null;
+
+  // ---- Persistencia local (si el navegador lo bloquea, la app sigue funcionando) ----
+  try {
+    var saved = localStorage.getItem(KEY);
+    if (saved) S = Object.assign(S, JSON.parse(saved));
+  } catch (e) {}
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  // ---- Utilidades ----
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function fmt(d) { return d ? d.split("-").reverse().join("/") : ""; }
+  function setMsg(t, cls) {
+    var m = document.getElementById("msg");
+    m.textContent = t;
+    m.className = "msg " + (cls || "");
+  }
+  function newT() { return { empresa: "", desde: "", hasta: "", tareas: "" }; }
+  function newF() { return { nombre: "", nac: "", domicilio: "", dni: "" }; }
+
+  // ---- Render de listas dinámicas ----
+  function renderTrab() {
+    var box = document.getElementById("trabajos");
+    if (!S.trabajos.length) { box.innerHTML = '<p class="empty">Todavía no agregaste trabajos.</p>'; return; }
+    box.innerHTML = S.trabajos.map(function (t, i) {
+      return '<div class="item">' +
+        '<div class="item-head"><b>Trabajo ' + (i + 1) + '</b><button class="btn ghost" type="button" data-del="trab" data-i="' + i + '">Quitar</button></div>' +
+        '<label>Empresa</label><input data-list="trabajos" data-i="' + i + '" data-f="empresa" value="' + esc(t.empresa) + '">' +
+        '<label>Desde</label><input type="date" data-list="trabajos" data-i="' + i + '" data-f="desde" value="' + esc(t.desde) + '">' +
+        '<label>Hasta</label><input type="date" data-list="trabajos" data-i="' + i + '" data-f="hasta" value="' + esc(t.hasta) + '">' +
+        '<label>Tareas realizadas</label><textarea data-list="trabajos" data-i="' + i + '" data-f="tareas">' + esc(t.tareas) + '</textarea>' +
+        '</div>';
+    }).join("");
+  }
+  function renderFam() {
+    var box = document.getElementById("familia");
+    if (!S.familia.length) { box.innerHTML = '<p class="empty">Todavía no agregaste familiares.</p>'; return; }
+    box.innerHTML = S.familia.map(function (f, i) {
+      return '<div class="item">' +
+        '<div class="item-head"><b>Familiar ' + (i + 1) + '</b><button class="btn ghost" type="button" data-del="fam" data-i="' + i + '">Quitar</button></div>' +
+        '<label>Nombre y vínculo</label><input data-list="familia" data-i="' + i + '" data-f="nombre" value="' + esc(f.nombre) + '" placeholder="Ej: García, María (esposa)">' +
+        '<label>Fecha de nacimiento</label><input type="date" data-list="familia" data-i="' + i + '" data-f="nac" value="' + esc(f.nac) + '">' +
+        '<label>Domicilio</label><input data-list="familia" data-i="' + i + '" data-f="domicilio" value="' + esc(f.domicilio) + '">' +
+        '<label>DNI (sin puntos)</label><input inputmode="numeric" data-list="familia" data-i="' + i + '" data-f="dni" value="' + esc(f.dni) + '">' +
+        '</div>';
+    }).join("");
+  }
+  function renderStatic() {
+    document.querySelectorAll("[data-k]").forEach(function (el) { el.value = S[el.getAttribute("data-k")] || ""; });
+  }
+
+  // ---- Eventos ----
+  document.addEventListener("input", function (e) {
+    var el = e.target;
+    if (el.hasAttribute("data-k")) {
+      S[el.getAttribute("data-k")] = el.value;
+    } else if (el.hasAttribute("data-list")) {
+      var list = el.getAttribute("data-list");
+      S[list][+el.getAttribute("data-i")][el.getAttribute("data-f")] = el.value;
+    } else { return; }
+    save();
+  });
+  document.addEventListener("click", function (e) {
+    var del = e.target.closest("[data-del]");
+    if (!del) return;
+    var i = +del.getAttribute("data-i");
+    if (del.getAttribute("data-del") === "trab") { S.trabajos.splice(i, 1); renderTrab(); }
+    else { S.familia.splice(i, 1); renderFam(); }
+    save();
+  });
+  document.getElementById("addTrab").addEventListener("click", function () { S.trabajos.push(newT()); save(); renderTrab(); });
+  document.getElementById("addFam").addEventListener("click", function () { S.familia.push(newF()); save(); renderFam(); });
+  document.getElementById("btnClear").addEventListener("click", function () {
+    if (!window.confirm("¿Borrar todos los datos cargados?")) return;
+    S = { nombre: "", direccion: "", estudios: "", trabajos: [], familia: [] };
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    renderStatic(); renderTrab(); renderFam(); setMsg("Datos borrados.", "ok");
+  });
+
+  // ---- Validación y nombre de archivo ----
+  function validar() {
+    if (!S.nombre.trim()) { setMsg("Falta completar el apellido y nombre.", "bad"); document.getElementById("nombre").focus(); return false; }
+    var malDni = S.familia.some(function (f) { return f.dni && !/^\d{7,8}$/.test(f.dni.replace(/[.\s]/g, "")); });
+    if (malDni) { setMsg("Revisá los DNI: deben tener 7 u 8 números, sin puntos.", "bad"); return false; }
+    return true;
+  }
+  function baseName() {
+    var s = S.nombre.trim().normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    return "PLANILLA_" + (s || "EMPLEADO") + "_DIC2026";
+  }
+
+  // ---- Filas para Excel ----
+  function filas() {
+    var R = [];
+    R.push(["PLANILLA DE DATOS DEL EMPLEADO - DICIEMBRE 2026"]);
+    R.push([]);
+    R.push(["1. DATOS PERSONALES"]);
+    R.push(["Apellido y nombre", S.nombre.trim()]);
+    R.push(["Dirección actualizada", S.direccion.trim()]);
+    R.push(["Estudios cursados", S.estudios.trim()]);
+    R.push([]);
+    R.push(["2. TRABAJOS ANTERIORES"]);
+    R.push(["Empresa", "Desde", "Hasta", "Tareas realizadas"]);
+    S.trabajos.forEach(function (t) { R.push([t.empresa, fmt(t.desde), fmt(t.hasta), t.tareas]); });
+    if (!S.trabajos.length) R.push(["(sin trabajos cargados)"]);
+    R.push([]);
+    R.push(["3. FAMILIA A CARGO Y CÓNYUGE"]);
+    R.push(["Nombre y vínculo", "Fecha de nacimiento", "Domicilio", "DNI"]);
+    S.familia.forEach(function (f) { R.push([f.nombre, fmt(f.nac), f.domicilio, f.dni.replace(/[.\s]/g, "")]); });
+    if (!S.familia.length) R.push(["(sin familiares cargados)"]);
+    return R;
+  }
+
+  // ---- Descargas ----
+  function bajarDirecto(nombre, bytes, mime) {
+    var blob = new Blob([bytes], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 2000);
+  }
+  function entregar(nombre, datos, mime, mensajeOk) {
+    // Página sola (archivo HTML abierto en el navegador): descarga directa.
+    if (!downloads) {
+      try { bajarDirecto(nombre, datos, mime); setMsg(mensajeOk, "ok"); }
+      catch (e) { setMsg("No se pudo descargar el archivo. Probá desde Chrome o Safari.", "bad"); }
+      return;
+    }
+    downloads.save({ filename: nombre, data: datos }).then(function () {
+      setMsg(mensajeOk, "ok");
+    }, function (err) {
+      var code = err && err.code;
+      if (code === "declined") setMsg("Descarga cancelada.", "");
+      else if (code === "too_large") setMsg("El archivo es demasiado grande para descargar.", "bad");
+      else setMsg("No se pudo descargar el archivo en este navegador. Probá de nuevo desde Chrome o Safari.", "bad");
+    });
+  }
+
+  document.getElementById("btnXlsx").addEventListener("click", function () {
+    if (!validar()) return;
+    if (typeof XLSX === "undefined") { setMsg("No se pudo cargar la librería de Excel. Revisá la conexión.", "bad"); return; }
+    var ws = XLSX.utils.aoa_to_sheet(filas());
+    ws["!cols"] = [{ wch: 34 }, { wch: 22 }, { wch: 22 }, { wch: 44 }];
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Planilla");
+    var out = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+    entregar(baseName() + ".xlsx", new Uint8Array(out), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "Excel descargado. Enviá el archivo a Administración.");
+  });
+
+  document.getElementById("btnPdf").addEventListener("click", function () {
+    if (!validar()) return;
+    if (!window.jspdf) { setMsg("No se pudo cargar la librería de PDF. Revisá la conexión.", "bad"); return; }
+    var jsPDF = window.jspdf.jsPDF;
+    var doc = new jsPDF({ unit: "mm", format: "a4" });
+    var y = 18, L = 15, W = 180;
+    function nuevaLinea(alto) { if (y + alto > 282) { doc.addPage(); y = 18; } }
+    function titulo(t) { nuevaLinea(12); doc.setFillColor(214, 225, 240); doc.rect(L - 2, y - 5.5, W + 4, 8, "F"); doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(31, 78, 120); doc.text(t, L, y); y += 10; doc.setTextColor(30, 30, 30); }
+    function campo(etiqueta, valor) {
+      var txt = valor && String(valor).trim() ? String(valor).trim() : "-";
+      doc.setFont("helvetica", "bold"); doc.setFontSize(10.5);
+      var lblLines = doc.splitTextToSize(etiqueta + ":", W);
+      nuevaLinea(6 * lblLines.length);
+      doc.text(lblLines, L, y); y += 5.5 * lblLines.length;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(10.5);
+      var v = doc.splitTextToSize(txt, W - 4);
+      v.forEach(function (ln) { nuevaLinea(5.5); doc.text(ln, L + 4, y); y += 5.5; });
+      y += 1.5;
+    }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(31, 78, 120);
+    doc.text("PLANILLA DE DATOS DEL EMPLEADO - DICIEMBRE 2026", L, y); y += 12;
+    doc.setTextColor(30, 30, 30);
+
+    titulo("1. DATOS PERSONALES");
+    campo("Apellido y nombre", S.nombre);
+    campo("Dirección actualizada", S.direccion);
+    campo("Estudios cursados", S.estudios);
+    y += 3;
+
+    titulo("2. TRABAJOS ANTERIORES");
+    if (!S.trabajos.length) campo("Trabajos", "Sin trabajos cargados");
+    S.trabajos.forEach(function (t, i) {
+      nuevaLinea(8); doc.setFont("helvetica", "bolditalic"); doc.setFontSize(11); doc.setTextColor(90, 90, 90);
+      doc.text("Trabajo " + (i + 1), L, y); y += 6; doc.setTextColor(30, 30, 30);
+      campo("Empresa", t.empresa);
+      campo("Desde", fmt(t.desde));
+      campo("Hasta", fmt(t.hasta));
+      campo("Tareas realizadas", t.tareas);
+    });
+    y += 3;
+
+    titulo("3. FAMILIA A CARGO Y CÓNYUGE");
+    if (!S.familia.length) campo("Familia", "Sin familiares cargados");
+    S.familia.forEach(function (f, i) {
+      nuevaLinea(8); doc.setFont("helvetica", "bolditalic"); doc.setFontSize(11); doc.setTextColor(90, 90, 90);
+      doc.text("Familiar " + (i + 1), L, y); y += 6; doc.setTextColor(30, 30, 30);
+      campo("Nombre y vínculo", f.nombre);
+      campo("Fecha de nacimiento", fmt(f.nac));
+      campo("Domicilio", f.domicilio);
+      campo("DNI", f.dni.replace(/[.\s]/g, ""));
+    });
+
+    var out = doc.output("arraybuffer");
+    entregar(baseName() + ".pdf", new Uint8Array(out), "application/pdf", "PDF descargado. Enviá el archivo a Administración.");
+  });
+
+  // ---- Inicio ----
+  renderStatic(); renderTrab(); renderFam();
+  if (window.claude && typeof window.claude.use === "function") {
+    window.claude.use("downloads").then(function (ns) { downloads = ns; }, function () { downloads = null; });
+  }
+})();
+</script>
+</body>
+</html>
